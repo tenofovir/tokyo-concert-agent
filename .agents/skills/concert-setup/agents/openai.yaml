@@ -1,0 +1,4 @@
+interface:
+  display_name: "Concert Setup"
+  short_description: "Choose a language, venues and concert preferences"
+  default_prompt: "Use $concert-setup to configure my Tokyo concert search."

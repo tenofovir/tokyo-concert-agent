@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="${language}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <style>${styles}</style>
+</head>
+<body>
+  <a class="skip-link" href="#programme">${skip}</a>
+  <main class="shell">
+    <header class="masthead">
+      <h1>${title}</h1>
+      <div class="issue">
+        <nav class="languages" aria-label="${language_picker}">${language_links}</nav>
+        <div class="issue-links"><a href="report.md">${report}</a><a href="coverage.md">${coverage}</a>${compare_link}</div>
+        <div class="issue-meta">
+          <p>${scope}</p>
+          <p class="issue-time">${snapshot} ${timestamp}</p>
+        </div>
+      </div>
+    </header>
+
+    <nav class="months" aria-label="${months_label}">${month_buttons}</nav>
+    <div class="filters" aria-label="${filter_label}">
+      <label class="search-field">${search_label}
+        <input id="query" type="search" placeholder="${search_placeholder}" autocomplete="off" spellcheck="false">
+      </label>
+      <label>${venue_label}
+        <select id="venue"><option value="">${any_venue}</option>${venue_options}</select>
+      </label>
+      <label>${ticket_label}
+        <select id="ticket"><option value="">${any_ticket}</option>${ticket_options}</select>
+      </label>
+      <label>${priority_label}
+        <select id="priority">
+          <option value="">${all}</option><option>P0</option><option>P1</option><option>P2</option>
+        </select>
+      </label>
+      <label class="new-filter"><input id="new-only" type="checkbox"> ${new_only}</label>
+    </div>
+    ${history_note}
+
+    <section id="programme" aria-label="${programme_label}">
+      <div class="results-bar">
+        <div class="views" role="group" aria-label="${view_label}">
+          <button type="button" data-view-select="eligible" aria-pressed="true">${eligible}</button>
+          <button type="button" data-view-select="review" aria-pressed="false">${review}</button>
+          <button type="button" data-view-select="all" aria-pressed="false">${all}</button>
+        </div>
+        <p id="result-count" aria-live="polite"></p>
+      </div>
+      <div id="empty" class="empty" hidden>
+        <p id="empty-message">${empty}</p>
+        <button type="button" id="reset">${reset}</button>
+      </div>
+      ${event_sections}
+    </section>
+    <noscript><p>${noscript}</p></noscript>
+  </main>
+  <script>${script}</script>
+</body>
+</html>

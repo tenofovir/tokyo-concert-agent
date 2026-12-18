@@ -1,0 +1,53 @@
+timezone: Asia/Tokyo
+schedule:
+  frequency: monthly
+  day: 1
+  time: 02:00
+  target_month_offset: 2
+  target_month_count: 1
+  enabled: false
+window:
+  calendar_months: 3
+  start: actual_run_month
+  exclude_ended_from_recommendation: true
+time_filter:
+  weekday_start_inclusive: '18:00'
+  weekends: all_day
+  japanese_statutory_holidays: all_day
+  applies_to: all_priorities
+genre:
+  include:
+  - classical
+  - symphonic
+  - chamber
+  - recital
+  ambiguous: exclude_from_recommendation
+  no_unconfirmed_composer_or_price_exclusions: true
+tickets:
+  recommend:
+  - AVAILABLE
+  - FREE_NO_RESERVATION
+  separate:
+  - NOT_ON_SALE
+  - UNKNOWN
+  exclude:
+  - SOLD_OUT
+  refresh_each_run: true
+collection:
+  first_run: FULL
+  new_month: FULL
+  overlap: DIFF_with_full_calendar_list
+  unverified_month: FULL_or_repair
+  keep_unfiltered: true
+display:
+  language: en
+  retain_official_original_text: true
+  sort:
+  - priority
+  - venue_display_order
+  - start_datetime
+  dashboard: simple_static_html
+  show_all_current_eligible: true
+storage:
+  current: CSV
+  encoding: UTF-8

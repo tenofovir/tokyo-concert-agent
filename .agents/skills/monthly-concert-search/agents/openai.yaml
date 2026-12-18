@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tokyo Concert Search"
+  short_description: "Find Tokyo concerts and check public ticket evidence"
+  default_prompt: "Use $monthly-concert-search to find concerts next month."

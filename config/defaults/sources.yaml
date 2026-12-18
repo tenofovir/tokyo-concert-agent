@@ -1,0 +1,23 @@
+primary: official_venue_calendars
+cross_validation:
+  orchestras:
+  - name: NHK交響楽団
+    calendar_url: null
+  - name: 読売日本交響楽団
+    calendar_url: null
+  - name: 東京都交響楽団
+    calendar_url: null
+  - name: 東京フィルハーモニー交響楽団
+    calendar_url: null
+  - name: 新日本フィルハーモニー交響楽団
+    calendar_url: null
+  - name: 日本フィルハーモニー交響楽団
+    calendar_url: null
+  - name: 東京交響楽団
+    calendar_url: null
+  - name: 東京シティ・フィルハーモニック管弦楽団
+    calendar_url: null
+ticket_sources:
+- official_event
+- organizer
+- authorized_sellers
