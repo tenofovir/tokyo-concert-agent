@@ -1,7 +1,7 @@
 # Tokyo Concert Agent
 
-**[English](#quick-start)** · Find Tokyo classical concerts with Codex and build a local programme.  
-**[简体中文](docs/README.zh-CN.md)** · 用 Codex 查找东京古典音乐会，生成本地三语节目单。  
+**[English](#quick-start)** · Find Tokyo classical concerts with Codex and build a local programme.<br>
+**[简体中文](docs/README.zh-CN.md)** · 用 Codex 查找东京古典音乐会，生成本地三语节目单。<br>
 **[日本語](docs/README.ja.md)** · Codex で東京のクラシック公演を探し、手元で読める公演リストを作成します。
 
 Pick the halls you visit and the earliest time you can get there after work. The agent checks official calendars, matches performances to public ticket information and builds a searchable HTML dashboard. You can switch between languages without losing the original Japanese programme.
