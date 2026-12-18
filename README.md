@@ -1,41 +1,99 @@
 # Tokyo Concert Agent
 
-**[English](#quick-start)** · Find Tokyo classical concerts with Codex and build a local programme.<br>
-**[简体中文](docs/README.zh-CN.md)** · 用 Codex 查找东京古典音乐会，生成本地三语节目单。<br>
-**[日本語](docs/README.ja.md)** · Codex で東京のクラシック公演を探し、手元で読める公演リストを作成します。
+[English](#quick-start) · Find classical concerts in Tokyo that fit your schedule.<br>
+[简体中文](docs/README.zh-CN.md) · 查查东京有哪些你能赶上的古典音乐会。<br>
+[日本語](docs/README.ja.md) · 東京で、予定に合うクラシックの公演を探せます。
 
-Pick the halls you visit and the earliest time you can get there after work. The agent checks official calendars, matches performances to public ticket information and builds a searchable HTML dashboard. You can switch between languages without losing the original Japanese programme.
+Which concerts can you get to after work next month? Tell your AI coding agent which halls you like and how early you can be there. It checks official calendars and builds a local programme you can search by composer, work or performer.
 
-**1.0 release candidate.** The default collection lists 11 Tokyo venues and eight orchestras. Some sources need manual review. Live coverage across all venues has not been verified.
+## Dashboard preview
+
+[![Desktop programme with three concerts, prices and ticket status](docs/images/desktop.png)](docs/images/desktop.png)
+
+<details>
+<summary>See the phone layout</summary>
+
+<img src="docs/images/mobile.png" width="360" alt="Mobile filters and a concert listing with a booking link">
+
+</details>
+
+The demo uses fictional concerts and ticket information. Try searching for Chopin, then switch to Japanese to see the original programme. The search stays in place.
+
+## How a search works
+
+```mermaid
+flowchart TD
+    A[Read your profile and target month] --> B[Official venue calendars]
+    A --> C[Orchestra calendars]
+    B --> D[Read public pages with Scrapling]
+    C --> D
+    D --> E[Save raw listings before filtering]
+    D -->|Missing pages| F[Agent checks other official sources]
+    F -->|Recovered| E
+    F -->|Still missing| G[Record coverage gaps]
+    E --> H[Split performances and match duplicates]
+    H --> I[Apply time and genre preferences]
+    I --> J[Read programmes and official ticket details]
+    J --> K{Sales status clear?}
+    K -->|Yes| L[Record evidence and time checked]
+    K -->|No| M[Match authorized ticket listings]
+    M -->|Confirmed| L
+    M -->|Unclear| N[Keep status unknown]
+    L --> O[Review results and coverage]
+    N --> O
+    G --> O
+    O --> P[Save local CSV history]
+    P --> Q[Build the trilingual dashboard]
+```
+
+The default list covers 11 venues and eight orchestras. Some calendars need a manual check. If the agent can't verify a listing or ticket status, the report shows the gap. One seller running out of tickets doesn't mean the whole concert has sold out.
 
 ## Quick start
 
-1. Download or clone this repository. Open the **repository folder** in Codex, including the hidden `.agents` directory.
-2. Send the message below. Codex can guide you through local setup and check dependencies.
-3. Review your choices. Try the fictional offline demo before making live requests.
+Download or clone the repository and open the folder in your agent. Keep the hidden `.agents` and `.claude` folders. To start, send this message.
 
-> Use $concert-setup in English. Show me the default venues and help me choose my favourites. Start with the offline demo.
+> Set up Tokyo Concert Agent in English. Show me the venues so I can pick my favourites. Run the offline demo first.
 
-When ready, try a search.
+```mermaid
+flowchart TD
+    A[Open the project in your agent] --> B[Choose a language]
+    B --> C[Check Python and dependencies]
+    C --> D[Select venues, priorities and start times]
+    D --> E[Confirm and save your local profile]
+    E --> F[Preview the offline demo]
+```
 
-> Use $monthly-concert-search for next month. Show me concerts that start after work or take place on weekends. Include the programme, public ticket evidence and any gaps.
+When you're ready to check live listings, try a specific request.
 
-The project uses Codex for orchestration, programme translation, exception handling and ticket interpretation. The Python tools handle local reading, parsing, screening, history and rendering. Live reads use Scrapling with headless Chrome. No venue login is required. Codex usage and network access may incur costs.
+> Find concerts next month that start at or after 7 pm on weekdays, or any time on weekends. Show me the programme and where you checked ticket availability.
+
+Open `dashboard/index.html` after a search. Check the time of the last ticket update and follow the official link before making plans. The agent never buys tickets.
+
+## Agent compatibility
+
+| Agent | How to start | What's been checked |
+| --- | --- | --- |
+| OpenAI Codex | Ask in plain English or use `$concert-setup` | Development environment. Offline tests passed. |
+| Claude Code | Use `/concert-setup` | Project commands included. Not tested in Claude Code yet. |
+| Google Antigravity | Ask for setup in your language | Uses the shared skills folder. Not tested in Antigravity yet. |
+| Other coding agents | Ask the agent to read `AGENTS.md` | Requires local file access and a terminal. |
+
+See [agent instructions and fallback options](docs/agent-compatibility.md) if your client doesn't find the skills. Live searches use Scrapling with headless Chrome. Your agent reviews exceptions, translates programmes and checks ticket evidence. Your provider may charge for usage.
 
 ## Personal settings
 
-Run setup again to change your preferences. Your profile lives in `config/user/profile.yaml` and is ignored by Git. Updates to the shared [defaults](config/defaults) leave it in place.
+Ask your agent to change your settings whenever you like. It saves them in `config/user/profile.yaml`, which Git ignores. Updating the [defaults](config/defaults) leaves this file alone.
 
-| Setting | Default | Choices |
+| Setting | Default | What you can change |
 | --- | --- | --- |
-| Language | English | English, 简体中文, 日本語 |
-| Venues | [All configured halls](config/defaults/venues.yaml) | Select by venue ID |
-| Priority | Per venue | P0 first, then P1 and P2. All selected venues are checked. |
-| Weekday start | 18:00 JST inclusive | Any 24-hour time. Weekends and Japanese statutory holidays are all day. |
-| Manual search | Current month plus two | 1–12 months or a specific month in your prompt |
-| Scheduling | Off | [Optional monthly prompt](automation/MONTHLY_PROMPT.md) |
+| Language | English | English, Simplified Chinese or Japanese |
+| Venues | [All configured halls](config/defaults/venues.yaml) | Choose the venues you want to check |
+| Priority | Set per venue | P0 appears first, followed by P1 and P2. Every selected venue gets checked. |
+| Earliest start | 18:00 JST on weekdays | Choose a time. Weekends and Japanese statutory holidays include the whole day. |
+| Manual search | This month and the next two | Choose 1–12 months or name a month in your request |
+| Monthly schedule | Off | [Set up a recurring search](automation/MONTHLY_PROMPT.md) |
 
-For example, this profile selects two venues and puts Sumida Triphony Hall first.
+For example, this profile checks two venues, lists Sumida Triphony Hall first and skips weekday performances before 7 pm.
 
 ```yaml
 language: en
@@ -45,9 +103,9 @@ weekday_start: "19:00"
 months: 2
 ```
 
-## Manual installation and offline preview
+## Manual installation
 
-The reference environment is Windows with Python 3.14 and uv. Install desktop Chrome for live reads. Run these commands from the repository root in PowerShell.
+We tested these commands on Windows with Python 3.14 and uv. Open PowerShell in the project folder. If you already have a profile, skip the line with `--init`. Install desktop Chrome before your first live search.
 
 ```powershell
 uv venv --python 3.14 .venv
@@ -56,18 +114,18 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 .\.venv\Scripts\python.exe scripts/demo.py
 ```
 
-Use `zh-CN` or `ja` in place of `en` for another language. Skip --init if you already have a profile. On macOS or Linux the virtual environment interpreter is `.venv/bin/python`. Other platforms have not been verified.
+Use `--init zh-CN` or `--init ja` to start in Chinese or Japanese. On macOS and Linux, the interpreter path is `.venv/bin/python`. We haven't tested those platforms.
 
-Open **runs/demo/dashboard/index.html**. The fictional concert and ticket status are only examples. To repeat the demo, add `--out runs/demo-2` with an unused folder. The demo does not contact venues or modify your real concert archive.
+## Offline preview
 
-## Reading a report
+Open `runs/demo/dashboard/index.html` locally to try the filters. To run the demo again, add `--out runs/demo-2` to the last command and use a fresh folder each time. The demo leaves your real archive alone and makes no requests to venues.
 
-Open **dashboard/index.html** after a live run. Check the coverage report for missing calendars and unverified dates. A ticket check records what a seller showed at that time. A single channel running out does not establish a complete sellout. Confirm availability on the linked official page before travelling. The agent never purchases tickets.
-
-Keep `config/user/`, `runs/`, `data/` and `dashboard/` private. These folders may reveal preferences, browsing records and third-party content. Review any files before sharing.
+Keep `config/user/`, `runs/`, `data/` and `dashboard/` private. They may contain preferences, browsing records or copies of third-party pages.
 
 ## Development
 
-Run `python -m unittest discover -s tests -v` in the project environment. Tests use synthetic data and mocked reads. See the [snapshot contract](docs/SNAPSHOTS.md), [search workflow](.agents/skills/monthly-concert-search/SKILL.md) and [changelog](CHANGELOG.md).
+Run `python -m unittest discover -s tests -v` in the project environment. The tests use synthetic data and mocked reads. This is a 1.0 release candidate. Live coverage across all venues hasn't been verified.
 
-[MIT License](LICENSE) for the project code. Concert listings, programmes and ticket information belong to their respective sources.
+[Snapshot format](docs/SNAPSHOTS.md) · [Search workflow](.agents/skills/monthly-concert-search/SKILL.md) · [Changelog](CHANGELOG.md)
+
+The [MIT License](LICENSE) applies to the code. Concert listings, programmes and ticket information belong to their respective sources.

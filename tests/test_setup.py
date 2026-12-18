@@ -37,8 +37,13 @@ class SetupTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             for lang in ("en", "ja", "zh-CN"):
                 out = Path(tmp) / lang
-                demo(out, lang)
+                result = demo(out, lang)
+                self.assertEqual(result["events"], {"eligible": 3, "excluded": 1})
                 page = out / "dashboard/index.html"
-                self.assertIn(f'<html lang="{lang}">', page.read_text(encoding="utf-8"))
+                markup = page.read_text(encoding="utf-8")
+                self.assertIn(f'<html lang="{lang}">', markup)
+                for state in ("AVAILABLE", "NOT_ON_SALE", "UNKNOWN", "SOLD_OUT"):
+                    self.assertIn(f'data-ticket="{state}"', markup)
+                self.assertNotIn("demo-4", (page.parent / "report.md").read_text(encoding="utf-8"))
                 for name in ("en.html", "ja.html", "zh.html", "coverage.md", "report.md", "programmes.md"):
                     self.assertTrue((page.parent / name).is_file())

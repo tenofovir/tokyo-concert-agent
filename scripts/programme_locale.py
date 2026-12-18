@@ -95,6 +95,7 @@ VENUE_NAMES = {
     "triphony": ("墨田交响音乐厅", "すみだトリフォニーホール", "Sumida Triphony Hall"),
 }
 HALL_NAMES = {"大ホール": ("大厅", "大ホール", "Main Hall"),
+              "小ホール": ("小厅", "小ホール", "Small Hall"),
               "ブルーローズ（小ホール）": ("蓝玫瑰厅", "ブルーローズ（小ホール）", "Blue Rose")}
 
 
