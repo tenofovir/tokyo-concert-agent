@@ -1,6 +1,7 @@
 """CSV schema and recoverable publication for a single concert data directory."""
 
 import csv
+import hashlib
 import json
 import os
 import re
@@ -65,17 +66,80 @@ def data_lock(data_dir):
         yield
 
 
-def capture_files(path):
-    return sorted(p for p in path.iterdir() if p.is_file() and not p.is_symlink()
-                  and p.suffix.lower() in (".csv", ".md"))
+def load_tables(data_dir):
+    """Called under the writer lock after pending transaction recovery."""
+    present = {name for name in SCHEMA if (data_dir / name).is_file()}
+    if not present and not any((data_dir / "snapshots").glob("*.manifest.json")):
+        return {name: [] for name in SCHEMA}
+    missing = SCHEMA.keys() - present
+    if missing:
+        raise ValueError(f"Incomplete CSV store. Restore missing tables: {', '.join(sorted(missing))}")
+    tables = {name: read_csv(data_dir / name, fields, exact=True) for name, fields in SCHEMA.items()}
+    if not tables["search_runs.csv"] and any(tables.values()):
+        raise ValueError("Missing run history in existing CSV store")
+    if bool(tables["events.csv"]) != bool(tables["event_history.csv"]):
+        raise ValueError("Events and event history are inconsistent")
+    return tables
 
 
-def same_capture(source, archive):
-    left = capture_files(source)
-    right = capture_files(archive)
-    return [p.name for p in left] == [p.name for p in right] and all(
-        p.read_bytes() == (archive / p.name).read_bytes() for p in left
-    )
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def capture_manifest(root, coverage):
+    """Keep source material, never follow links or copy nested test stores."""
+    root = root.resolve()
+    files = set()
+    for row in coverage:
+        if row["evidence_path"]:
+            rel = Path(row["evidence_path"])
+            if rel.anchor or ".." in rel.parts or ":" in str(rel):
+                raise ValueError(f"Unsafe evidence path: {rel}")
+            files.add(rel)
+
+    def visit(folder, evidence=False):
+        evidence = evidence or (folder / "pages.jsonl").is_file()
+        for item in folder.iterdir():
+            if item.is_symlink() or item.is_junction():
+                raise ValueError(f"Linked snapshot entry: {item.name}")
+            if item.is_dir():
+                if (item.name.startswith((".", "isolated-")) or item.name in
+                        {"data", "dashboard", "snapshots", "__pycache__"} or
+                        (item / ".csv-update.lock").exists()):
+                    continue
+                visit(item, evidence or item.name in {"http", "evidence"})
+            elif item.is_file() and (
+                (folder == root and item.suffix.lower() in {".csv", ".md", ".json", ".jsonl", ".txt", ".html"})
+                or (evidence and item.suffix.lower() in {
+                    ".html", ".htm", ".txt", ".json", ".jsonl", ".csv", ".md", ".png", ".jpg", ".jpeg", ".pdf"
+                })
+            ):
+                files.add(item.relative_to(root))
+
+    visit(root)
+    result = {}
+    for rel in sorted(files):
+        item = root / rel
+        if not item.is_file() or not item.resolve().is_relative_to(root):
+            raise ValueError(f"Missing or unsafe snapshot evidence: {rel}")
+        result[rel.as_posix()] = file_digest(item)
+    return result
+
+
+def same_capture(source, archive, coverage):
+    current = capture_manifest(archive, coverage)
+    manifest = archive.with_suffix(".manifest.json")
+    if manifest.is_file():
+        expected = json.loads(manifest.read_text(encoding="utf-8"))
+        if not isinstance(expected, dict) or not {"raw-events.csv", "events-review.csv"} <= expected.keys():
+            raise ValueError("Invalid snapshot manifest")
+        # Reports and translations may first be produced after an in-place import.
+        if any(current.get(name) != digest for name, digest in expected.items()):
+            return False
+        if any(name in current and name not in expected for name in ("tickets.csv", "search_runs.csv")):
+            return False
+    return source == archive or current == capture_manifest(source, coverage)
 
 
 def _finish_transaction(pending, scratch):
@@ -102,6 +166,9 @@ def recover_pending(data_dir):
             elif target.exists():
                 target.unlink()
         archive = data_dir / "snapshots" / journal["run"]
+        manifest = archive.with_suffix(".manifest.json")
+        if journal.get("publish_manifest") and manifest.exists() and not (pending / "manifest").exists():
+            os.replace(manifest, pending / "manifest")
         if journal["publish_snapshot"] and archive.exists() and not (pending / "snapshot").exists():
             if archive.resolve().parent != (data_dir / "snapshots").resolve():
                 raise ValueError("Snapshot recovery path escapes the data directory")
@@ -113,8 +180,11 @@ def publish(data_dir, tables, source, archive):
     pending = data_dir / ".csv-update-pending"
     if archive.resolve().parent != (data_dir / "snapshots").resolve():
         raise ValueError("Snapshot path escapes the data directory")
-    if archive.exists() and not same_capture(source, archive):
-        raise ValueError(f"Run {source.name} already has a different snapshot")
+    manifest = archive.with_suffix(".manifest.json")
+    if manifest.exists() or (archive.exists() and source != archive):
+        raise ValueError(f"Run {source.name} already has an archive. Check the run history")
+    coverage = [r for r in tables["search_runs.csv"] if r["run_id"] == source.name]
+    hashes = capture_manifest(source, coverage)
 
     with TemporaryDirectory(prefix=".csv-stage-", dir=data_dir) as scratch_path:
         scratch = Path(scratch_path)
@@ -130,10 +200,15 @@ def publish(data_dir, tables, source, archive):
                 shutil.copyfile(current, stage / "previous" / name)
         create_archive = not archive.exists()
         if create_archive:
-            (stage / "snapshot").mkdir()
-            for item in capture_files(source):
-                shutil.copyfile(item, stage / "snapshot" / item.name)
-        journal = {"run": archive.name, "files": existed, "publish_snapshot": create_archive}
+            for rel, digest in hashes.items():
+                target = stage / "snapshot" / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / rel, target)
+                if file_digest(target) != digest:
+                    raise ValueError(f"Snapshot changed during copy: {rel}")
+        (stage / "manifest").write_text(json.dumps(hashes, indent=2), encoding="utf-8")
+        journal = {"run": archive.name, "files": existed, "publish_snapshot": create_archive,
+                   "publish_manifest": True}
         (stage / "journal.json").write_text(json.dumps(journal), encoding="utf-8")
         os.replace(stage, pending)
         try:
@@ -141,6 +216,7 @@ def publish(data_dir, tables, source, archive):
                 os.replace(pending / "next" / name, data_dir / name)
             if create_archive:
                 os.replace(pending / "snapshot", archive)
+            os.replace(pending / "manifest", manifest)
             _finish_transaction(pending, scratch)
         except BaseException:
             recover_pending(data_dir)

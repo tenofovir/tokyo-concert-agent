@@ -200,6 +200,134 @@ class CsvImportTests(unittest.TestCase):
         self.assertEqual(self.state(), state)
         self.assertFalse(pending.exists())
 
+    def test_missing_table_never_initializes_or_returns_success(self):
+        snap = self.snapshot("20261204T100000+0900", [fixture_event("suntory:a")])
+        import_snapshot(snap, self.data)
+        other = self.snapshot("20261205T100000+0900", [fixture_event("suntory:b")])
+        state = self.state()
+        for name in SCHEMA:
+            with self.subTest(table=name):
+                path = self.data / name
+                path.rename(self.root / name)
+                for source in (snap, other):
+                    with self.assertRaisesRegex(ValueError, "Incomplete CSV store"):
+                        import_snapshot(source, self.data)
+                    self.assertFalse(path.exists())
+                (self.root / name).rename(path)
+                self.assertEqual(self.state(), state)
+        for name in ("event_history.csv", "search_runs.csv"):
+            path = self.data / name
+            path.write_bytes(state[name].splitlines(keepends=True)[0])
+            with self.assertRaises(ValueError):
+                import_snapshot(other, self.data)
+            path.write_bytes(state[name])
+        self.assertFalse((self.data / "snapshots" / other.name).exists())
+
+    def test_archive_rebuilds_translations_and_evidence(self):
+        from render_dashboard import generate
+
+        key = "suntory:a"
+        snap = self.snapshot("20261204T100000+0900", [fixture_event(key)])
+        rows = read_csv(snap / "search_runs.csv")
+        rows[0]["evidence_path"] = "http/calendar.html"
+        write_input(snap / "search_runs.csv", rows)
+        with self.assertRaisesRegex(ValueError, "Coverage evidence missing"):
+            import_snapshot(snap, self.data)
+        for name in ("http", "batch", "isolated-final", "dashboard"):
+            (snap / name).mkdir()
+        (snap / "http/calendar.html").write_bytes(b"calendar")
+        (snap / "batch/pages.jsonl").write_bytes(b'{"file":"0001.html.txt"}\n')
+        (snap / "batch/0001.html.txt").write_bytes(b"page")
+        (snap / "isolated-final/events.csv").write_bytes(b"test")
+        (snap / "dashboard/index.html").write_bytes(b"output")
+        item = {"event_id": key, "ja": ["作品 A", "作品 B"], "zh-CN": ["甲", "乙"],
+                "en": ["A", "B"], "status": "LISTED", "source": "https://example.test/works"}
+        (snap / "programs-i18n.json").write_text(json.dumps([item]), encoding="utf-8")
+        import_snapshot(snap, self.data)
+        archive = self.data / "snapshots" / snap.name
+        self.assertTrue(archive.with_suffix(".manifest.json").is_file())
+        for name in ("http/calendar.html", "batch/pages.jsonl", "batch/0001.html.txt", "programs-i18n.json"):
+            self.assertEqual((snap / name).read_bytes(), (archive / name).read_bytes())
+        for name in ("isolated-final", "dashboard"):
+            self.assertFalse((archive / name).exists())
+        output = self.root / "rendered"
+        summary = generate(self.data, None, output)
+        self.assertEqual((summary["translated"], summary["english"]), (1, 1))
+        self.assertIn("http/calendar.html", (output / "coverage.md").read_text(encoding="utf-8"))
+        self.assertEqual(import_snapshot(snap, self.data)["status"], "already_imported")
+        (archive / "batch/0001.html.txt").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "recorded snapshot"):
+            import_snapshot(snap, self.data)
+        with self.assertRaisesRegex(ValueError, "Archived inputs changed"):
+            generate(self.data, None, output)
+
+    def test_in_place_inputs_are_checked_but_late_translation_is_allowed(self):
+        snap = self.snapshot("20261204T100000+0900", [fixture_event("suntory:a")])
+        archive = self.data / "snapshots" / snap.name
+        shutil.copytree(snap, archive)
+        import_snapshot(archive, self.data)
+        (archive / "programs-i18n.json").write_text("[]", encoding="utf-8")
+        self.assertEqual(import_snapshot(archive, self.data)["status"], "already_imported")
+        (archive / "raw-events.csv").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "recorded snapshot"):
+            import_snapshot(archive, self.data)
+
+    def test_archive_manifest_rolls_back_with_tables(self):
+        snap = self.snapshot("20261204T100000+0900", [fixture_event("suntory:a")])
+        import_snapshot(snap, self.data)
+        previous = self.state()
+        second = self.snapshot("20261205T100000+0900", [fixture_event("suntory:b")])
+        archive = self.data / "snapshots" / second.name
+        original = os.replace
+
+        def interrupt(source, target):
+            if Path(target).name == "finished" and ".csv-stage-" in str(target):
+                raise OSError("interrupted after manifest")
+            return original(source, target)
+
+        with patch("csv_storage.os.replace", side_effect=interrupt), self.assertRaisesRegex(OSError, "manifest"):
+            import_snapshot(second, self.data)
+        self.assertEqual(previous, self.state())
+        self.assertFalse(archive.exists())
+        self.assertFalse(archive.with_suffix(".manifest.json").exists())
+        self.assertEqual(import_snapshot(second, self.data)["total_events"], 2)
+
+    def test_stale_future_and_unsubstantiated_tickets(self):
+        key = "suntory:a"
+        snap = self.snapshot("20261204T100000+0900", [fixture_event(key)])
+        ticket = fixture_ticket(key, "2026-12-04T10:01:00+09:00")
+        stale = dict(ticket, checked_at="2026-12-04T09:59:59+09:00")
+        for bad in (stale, dict(ticket, checked_at="9999-12-31T00:00:00+09:00"),
+                    dict(ticket, evidence="  "), dict(ticket, evidence_url="not-a-url")):
+            with self.subTest(bad=bad):
+                write_input(snap / "tickets.csv", [bad])
+                with self.assertRaisesRegex(ValueError, "[Tt]icket"):
+                    import_snapshot(snap, self.data)
+                self.assertFalse((self.data / "events.csv").exists())
+        write_input(snap / "tickets.csv", [stale])
+        import_snapshot(snap, self.data, historical=True)
+        self.assertEqual(self.by_event()[key]["ticket_status"], "UNKNOWN")
+        self.assertTrue(any(r["change_type"] == "TICKET_CHECK" and r["new_value"] == "AVAILABLE"
+                            for r in self.table("event_history.csv")))
+
+    def test_conflicting_alias_checks_remain_unknown(self):
+        key = "suntory:a"
+        first = fixture_event(key)
+        alias = fixture_event("suntory:alias", raw_source="organiser", source_key="alias")
+        alias[1].update(match_evidence="Same performance")
+        snap = self.snapshot("20261204T100000+0900", [first])
+        write_input(snap / "raw-events.csv", [first[1], dict(alias[1], event_id=key)])
+        import_snapshot(snap, self.data)
+        later = self.snapshot("20261205T100000+0900", [first, alias], tickets=[
+            fixture_ticket(key, "2026-12-05T10:01:00+09:00", "SOLD_OUT"),
+            fixture_ticket("suntory:alias", "2026-12-05T10:01:01+09:00", "AVAILABLE")])
+        import_snapshot(later, self.data)
+        self.assertEqual(self.by_event()[key]["ticket_status"], "UNKNOWN")
+        self.assertEqual(self.by_event()[key]["ticket_url"], "")
+        self.assertEqual(self.table("eligible_events.csv")[0]["presentation_group"], "UNKNOWN")
+        checks = {r["new_value"] for r in self.table("event_history.csv") if r["change_type"] == "TICKET_CHECK"}
+        self.assertEqual(checks, {"AVAILABLE", "SOLD_OUT"})
+
     def test_writer_lock_and_older_input(self):
         first = self.snapshot("20261205T100000+0900", [fixture_event("suntory:a")])
         import_snapshot(first, self.data)

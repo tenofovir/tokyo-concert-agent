@@ -2,10 +2,11 @@
 import argparse
 import csv
 import json
+from datetime import datetime
 from pathlib import Path
 
 from csv_storage import SCHEMA
-from update_csv import RAW, REVIEW, TICKETS, import_snapshot
+from update_csv import JST, RAW, REVIEW, TICKETS, import_snapshot
 from render_dashboard import generate
 
 
@@ -37,10 +38,12 @@ def write(folder, name, columns, rows):
 
 def demo(folder, language=None):
     folder.mkdir(parents=True, exist_ok=False)
-    run = "20270101T080000+0900"
+    # Keep the fictional observation before the shows and never ahead of the local clock.
+    observed = min(datetime.now(JST), datetime(2027, 1, 1, 8, tzinfo=JST))
+    run = observed.strftime("%Y%m%dT%H%M%S%z")
     source = folder / run
     source.mkdir()
-    at = "2027-01-01T08:00:00+09:00"
+    at = observed.isoformat(timespec="seconds")
     raw, reviews, tickets, coverage, translations = [], [], [], [], []
     for n, (day, start, venue, hall, title, artist, price, status, works) in enumerate(SHOWS, 1):
         key = f"{venue}:demo-{n}"
@@ -67,7 +70,7 @@ def demo(folder, language=None):
     write(source, "search_runs.csv", SCHEMA["search_runs.csv"], coverage)
     (source / "programs-i18n.json").write_text(json.dumps(translations, ensure_ascii=False), encoding="utf-8")
     import_snapshot(source, folder / "data")
-    return generate(folder / "data", source, folder / "dashboard", language=language)
+    return generate(folder / "data", None, folder / "dashboard", language=language)
 
 
 if __name__ == "__main__":

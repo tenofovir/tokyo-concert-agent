@@ -12,6 +12,7 @@ from pathlib import Path
 from string import Template
 from urllib.parse import quote, urlsplit
 
+from csv_storage import same_capture
 from programme_locale import EVENT_LABELS, HALL_NAMES, LANGUAGE_NAMES, LANGUAGES, PAGES, TEMPLATE_LABELS, VENUE_NAMES, WEEKDAYS, month_name
 
 
@@ -467,6 +468,8 @@ def generate(data, snapshot, output, historical=False, old_ticket_snapshot=None,
         raise ValueError("Old ticket sources require historical mode")
 
     coverage = [row for row in runs if row["run_id"] == run]
+    if snapshot.with_suffix(".manifest.json").is_file() and not same_capture(snapshot, snapshot, coverage):
+        raise ValueError(f"Archived inputs changed for run {run}")
     months = sorted({row["target_month"] for row in coverage})
     if not months:
         raise ValueError("No coverage months for this run")

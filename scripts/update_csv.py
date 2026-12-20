@@ -7,8 +7,9 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from csv_storage import SCHEMA, data_lock, publish, read_csv, recover_pending, same_capture
+from csv_storage import SCHEMA, data_lock, load_tables, publish, read_csv, recover_pending, same_capture
 
 
 JST = timezone(timedelta(hours=9))
@@ -311,11 +312,25 @@ def merge_confirmed_reviews(batch, tickets):
 def latest_ticket(checks):
     if not checks:
         return None
-    latest_at = max(timestamp(row["checked_at"]) for row in checks)
-    latest = [row for row in checks if timestamp(row["checked_at"]) == latest_at]
-    if len({row["ticket_status"] for row in latest}) > 1:
-        return dict(latest[0], ticket_status="UNKNOWN", ticket_url="", evidence="同一核查时间的票务来源冲突")
-    return latest[0]
+    latest = max(checks, key=lambda row: timestamp(row["checked_at"]))
+    if len({row["ticket_status"] for row in checks}) > 1:
+        return dict(latest, ticket_status="UNKNOWN", ticket_url="", evidence="Conflicting ticket observations")
+    return latest
+
+
+def validate_ticket(ticket, capture_time, imported_at, historical):
+    checked = timestamp(ticket["checked_at"])
+    if historical:
+        return
+    key = ticket["event_id"]
+    if not capture_time <= checked <= imported_at:
+        raise ValueError(f"Ticket check outside this run: {key}")
+    url = urlsplit(ticket["evidence_url"])
+    if (url.scheme not in {"https", "http"} or not url.hostname or url.username is not None
+            or any(c.isspace() for c in ticket["evidence_url"])):
+        raise ValueError(f"Invalid ticket evidence URL: {key}")
+    if ticket["ticket_status"] != "UNKNOWN" and not ticket["evidence"].strip():
+        raise ValueError(f"Missing ticket evidence: {key}")
 
 
 def apply_capture(source, tables, capture_time, historical):
@@ -337,10 +352,11 @@ def apply_capture(source, tables, capture_time, historical):
         grouped[row["event_id"]].append(row)
     ticket_path = source / "tickets.csv"
     tickets = unique(read_csv(ticket_path, TICKETS), ["event_id"], "tickets.csv") if ticket_path.exists() else {}
+    imported_at = datetime.now(JST)
     for key, ticket in tickets.items():
         if key not in reviewed or ticket["ticket_status"] not in TICKET_STATES or not ticket["evidence_url"]:
             raise ValueError(f"Invalid ticket check: {key[0]}")
-        timestamp(ticket["checked_at"])
+        validate_ticket(ticket, capture_time, imported_at, historical)
     coverage = read_coverage(source, raw, tables["search_runs.csv"], checked_at)
     validate_coverage(coverage, source)
     covered = {(row["venue_id"], row["target_month"]): row for row in coverage if row["scope"] == "venue"
@@ -390,7 +406,9 @@ def apply_capture(source, tables, capture_time, historical):
         review = dict(original, event_id=event_id)
         ticket = latest_ticket(checks)
         current = event_row(review, old, capture_time, historical, ticket)
-        history.extend(make_changes(run, old, current, checked_at, review, ticket))
+        # A conflict is a derived state, not an extra observation by a ticket provider.
+        observed = ticket if any(ticket is check for check in checks) else None
+        history.extend(make_changes(run, old, current, checked_at, review, observed))
         for additional in checks:
             if additional is not ticket:
                 history.extend(make_changes(run, current, current, checked_at, review, additional))
@@ -471,11 +489,11 @@ def import_snapshot(source, data_dir, historical=False):
         recover_pending(data_dir)
         archive = data_dir / "snapshots" / source.name
         archive.parent.mkdir(exist_ok=True)
-        tables = {name: read_csv(data_dir / name, fields, exact=True) if (data_dir / name).exists() else []
-                  for name, fields in SCHEMA.items()}
+        tables = load_tables(data_dir)
         previous = {row["run_id"] for row in tables["search_runs.csv"]}
         if source.name in previous:
-            if not archive.is_dir() or not same_capture(source, archive):
+            coverage = [row for row in tables["search_runs.csv"] if row["run_id"] == source.name]
+            if not archive.is_dir() or not same_capture(source, archive, coverage):
                 raise ValueError(f"Run {source.name} does not match its recorded snapshot")
             return dict(run_id=source.name, status="already_imported", total_events=len(tables["events.csv"]))
         if previous and source.name < max(previous):

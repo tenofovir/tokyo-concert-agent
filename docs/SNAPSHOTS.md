@@ -18,3 +18,11 @@ python scripts/render_dashboard.py
 ```
 
 Use actual run paths. Open `dashboard/index.html`, verify the language switch, counts, works, evidence and ticket links. Keep the report local. To preserve a specific dashboard, supply a fresh directory with --output-dir.
+
+## Import safeguards
+
+For live imports, check tickets between the JST run start and import time. Use an HTTP or HTTPS evidence URL and include the observed text for every definite status. Reconcile channels before writing one row per ID. When IDs for the same show merge and their observations disagree, the current status becomes UNKNOWN. The history keeps both observations. Use `--historical` for old checks that should stay out of current availability.
+
+Finish translations before importing an external snapshot. Place local evidence under `http/`, `evidence/` or a batch directory containing `pages.jsonl`. Each nonempty evidence_path must identify a file inside the snapshot. Avoid symbolic links and junctions. New imports save a SHA-256 manifest next to the archive in `data/snapshots/`. It covers inputs present at import time. For older archives missing evidence or translations, pass the original complete folder to the renderer with `--snapshot`.
+
+If a table is missing after transaction recovery, stop and restore all five CSVs from a consistent backup. Keep the original snapshot intact.

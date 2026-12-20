@@ -38,6 +38,7 @@ class SetupTests(unittest.TestCase):
             for lang in ("en", "ja", "zh-CN"):
                 out = Path(tmp) / lang
                 result = demo(out, lang)
+                self.assertEqual((result["translated"], result["english"]), (4, 4))
                 self.assertEqual(result["events"], {"eligible": 3, "excluded": 1})
                 page = out / "dashboard/index.html"
                 markup = page.read_text(encoding="utf-8")
