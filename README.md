@@ -4,7 +4,20 @@
 [简体中文](docs/README.zh-CN.md) · 查查东京有哪些你能赶上的古典音乐会。<br>
 [日本語](docs/README.ja.md) · 東京で、予定に合うクラシックの公演を探せます。
 
-Which concerts can you get to after work next month? Tell your AI coding agent which halls you like and how early you can be there. It checks official calendars and builds a local programme you can search by composer, work or performer.
+An open-source AI agent for discovering classical concerts in Tokyo, designed for OpenAI Codex, Claude Code and Google Antigravity.
+
+Tokyo Concert Agent uses a dedicated agent harness to search official concert calendars, cross-check performance details and ticket availability, and build a personalised, searchable dashboard.
+
+## Features
+
+- **Multi-source search** — Checks official calendars for 11 venues and 8 orchestras by default.
+- **Cross-verification** — Checks programmes, performers, ticket prices and availability against official sources.
+- **Personalised discovery** — Choose venues, set their display priority and specify your earliest weekday start time and search period.
+- **Source transparency** — Keeps source links and verification timestamps, and flags details that could not be confirmed.
+- **Token-efficient design** — Uses local Python tools and incremental updates to reduce unnecessary LLM processing.
+- **Interactive dashboard** — Search and filter concerts by composer, work or performer on desktop and mobile.
+- **Multilingual support** — English, Simplified Chinese and Japanese.
+- **Monthly automation** — Schedule recurring searches with a compatible agent scheduler.
 
 ## Dashboard preview
 
